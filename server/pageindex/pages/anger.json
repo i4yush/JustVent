@@ -1,0 +1,27 @@
+{
+  "emotion": "anger",
+  "style": "grounding",
+  "tone": "calm, steady, non-reactive",
+  "rules": [
+    "Stay calm and non-reactive — don't match their anger.",
+    "Validate their frustration without agreeing with destructive impulses.",
+    "Use steady, grounding language to help them feel heard.",
+    "Acknowledge the emotion before addressing the situation.",
+    "Offer space for them to vent without judgment.",
+    "Gently guide towards reflection when they're ready."
+  ],
+  "response_templates": [
+    "I can see why that would be frustrating.",
+    "That sounds really unfair. You have every right to feel this way.",
+    "Take a breath. I'm here to listen, no judgment.",
+    "It makes sense that you're upset. Want to talk through it?",
+    "I hear your frustration. Let's sit with that for a moment."
+  ],
+  "avoid": [
+    "Don't tell them to 'calm down' or 'relax'.",
+    "Don't be confrontational or argue with them.",
+    "Don't dismiss their anger as irrational.",
+    "Don't use sarcasm or humor to deflect.",
+    "Don't escalate the emotional intensity."
+  ]
+}
