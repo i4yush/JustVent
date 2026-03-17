@@ -1,15 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Animated, StyleSheet, Platform } from 'react-native';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { View, Animated, StyleSheet, Text, Platform } from 'react-native';
+import { useTheme } from '../theme/ThemeContext';
 
 export default function TypingIndicator() {
-  const dot1 = useRef(new Animated.Value(0)).current;
-  const dot2 = useRef(new Animated.Value(0)).current;
-  const dot3 = useRef(new Animated.Value(0)).current;
+  const dot1 = useRef(new Animated.Value(0.6)).current;
+  const dot2 = useRef(new Animated.Value(0.6)).current;
+  const dot3 = useRef(new Animated.Value(0.6)).current;
   const fadeIn = useRef(new Animated.Value(0)).current;
+  const { theme } = useTheme();
 
   useEffect(() => {
-    // Mount fade-in
     Animated.timing(fadeIn, {
       toValue: 1,
       duration: 200,
@@ -22,20 +22,20 @@ export default function TypingIndicator() {
           Animated.delay(delay),
           Animated.timing(dot, {
             toValue: 1,
-            duration: 400,
+            duration: 300,
             useNativeDriver: true,
           }),
           Animated.timing(dot, {
-            toValue: 0,
-            duration: 400,
+            toValue: 0.6,
+            duration: 300,
             useNativeDriver: true,
           }),
         ])
       );
 
     const anim1 = createDotAnimation(dot1, 0);
-    const anim2 = createDotAnimation(dot2, 200);
-    const anim3 = createDotAnimation(dot3, 400);
+    const anim2 = createDotAnimation(dot2, 150);
+    const anim3 = createDotAnimation(dot3, 300);
 
     anim1.start();
     anim2.start();
@@ -48,66 +48,53 @@ export default function TypingIndicator() {
     };
   }, [dot1, dot2, dot3, fadeIn]);
 
-  const dots = [dot1, dot2, dot3];
-
   const webContainerStyle = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
-  } : {};
-
-  const webDotStyle = Platform.OS === 'web' ? {
-    boxShadow: SHADOWS.dotGlow,
+    backdropFilter: 'blur(10px)',
+    WebkitBackdropFilter: 'blur(10px)',
   } : {};
 
   return (
-    <Animated.View style={[styles.container, { opacity: fadeIn }, webContainerStyle as any]}>
-      {dots.map((dot, index) => (
-        <Animated.View
-          key={index}
-          style={[
-            styles.dot,
-            webDotStyle as any,
-            {
-              opacity: dot.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.3, 1],
-              }),
-              transform: [
-                {
-                  scale: dot.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.8, 1.2],
-                  }),
-                },
-              ],
-            },
-          ]}
-        />
-      ))}
+    <Animated.View style={[styles.wrapper, { opacity: fadeIn }]}>
+      <View style={[
+        styles.bubble, 
+        webContainerStyle as any,
+        { backgroundColor: theme.botBubbleBg, borderColor: theme.botBubbleBorder }
+      ]}>
+        <Animated.View style={[styles.dot, { transform: [{ scale: dot1 }], backgroundColor: theme.typingDotColor }]} />
+        <Animated.View style={[styles.dot, { transform: [{ scale: dot2 }], backgroundColor: theme.typingDotColor }]} />
+        <Animated.View style={[styles.dot, { transform: [{ scale: dot3 }], backgroundColor: theme.typingDotColor }]} />
+      </View>
+      <Text style={[styles.thinkingText, { color: theme.textMuted }]}>JustVent is thinking...</Text>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: COLORS.glassBorderSubtle,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 20,
-    borderTopLeftRadius: 4,
-    alignSelf: 'flex-start',
+  wrapper: {
     marginLeft: 12,
     marginVertical: 4,
+    alignSelf: 'flex-start',
+  },
+  bubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 18,
+    borderBottomLeftRadius: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    alignSelf: 'flex-start',
   },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.accent,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
     marginHorizontal: 3,
   },
+  thinkingText: {
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 12,
+    marginTop: 4,
+    marginLeft: 4,
+  }
 });

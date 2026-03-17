@@ -25,6 +25,7 @@ const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
 export function useGoogleAuth() {
   return Google.useAuthRequest({
     webClientId: GOOGLE_WEB_CLIENT_ID,
+    responseType: 'id_token',
     // For Android standalone builds, also add:
     // androidClientId: 'YOUR_ANDROID_CLIENT_ID',
     // For iOS standalone builds, also add:

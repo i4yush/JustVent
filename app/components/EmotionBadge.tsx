@@ -1,19 +1,27 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Platform } from 'react-native';
-import { COLORS, EMOTION_EMOJIS, EMOTION_DOT_COLORS, SHADOWS } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
 
 interface EmotionBadgeProps {
   emotion: string;
   moodContext: string;
 }
 
+const BADGE_COLORS: Record<string, { text: string; emoji: string }> = {
+  neutral:  { text: '#94A3B8', emoji: '🫧' },
+  sadness:  { text: '#93C5FD', emoji: '🌧️' },
+  joy:      { text: '#86EFAC', emoji: '✨' },
+  anger:    { text: '#FCA5A5', emoji: '🔥' },
+  anxiety:  { text: '#C4B5FD', emoji: '🌪️' },
+  surprise: { text: '#FCD34D', emoji: '💫' },
+};
+
 export default function EmotionBadge({ emotion, moodContext }: EmotionBadgeProps) {
-  const emoji = EMOTION_EMOJIS[emotion] || EMOTION_EMOJIS.neutral;
-  const dotColor = EMOTION_DOT_COLORS[emotion] || EMOTION_DOT_COLORS.neutral;
+  const currentKey = emotion ? emotion.toLowerCase() : 'neutral';
+  const current = BADGE_COLORS[currentKey] || BADGE_COLORS.neutral;
+  const { theme } = useTheme();
 
   const scaleAnim = useRef(new Animated.Value(1)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
   const isFirstRender = useRef(true);
 
   useEffect(() => {
@@ -22,61 +30,35 @@ export default function EmotionBadge({ emotion, moodContext }: EmotionBadgeProps
       return;
     }
 
-    // Scale + opacity spring on emotion change
-    scaleAnim.setValue(0.85);
-    opacityAnim.setValue(0);
-    rotateAnim.setValue(-1);
-
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 6,
-        tension: 120,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacityAnim, {
-        toValue: 1,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-      Animated.spring(rotateAnim, {
-        toValue: 0,
-        friction: 5,
-        tension: 100,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    scaleAnim.setValue(0.95);
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      friction: 4,
+      tension: 100,
+      useNativeDriver: true,
+    }).start();
   }, [emotion]);
-
-  const rotate = rotateAnim.interpolate({
-    inputRange: [-1, 0],
-    outputRange: ['-15deg', '0deg'],
-  });
 
   const webGlassStyle = Platform.OS === 'web' ? {
     backdropFilter: 'blur(12px)',
     WebkitBackdropFilter: 'blur(12px)',
-    boxShadow: SHADOWS.glass,
   } : {};
 
   return (
     <Animated.View
       style={[
         styles.badge,
-        {
-          transform: [{ scale: scaleAnim }],
-          opacity: opacityAnim,
-        },
+        { backgroundColor: theme.badgeBg, borderColor: theme.badgeBorder, transform: [{ scale: scaleAnim }] },
         webGlassStyle as any,
       ]}
     >
-      <View style={[styles.dotIndicator, { backgroundColor: dotColor }]} />
-      <Text style={styles.text}>
-        feeling {emotion}{' '}
+      <View style={[styles.dotIndicator, { backgroundColor: current.text }]} />
+      <Text style={[styles.text, { color: current.text }]}>
+        feeling {currentKey}{' '}
       </Text>
-      <Animated.Text style={[styles.emoji, { transform: [{ rotate }] }]}>
-        {emoji}
-      </Animated.Text>
+      <Text style={styles.emoji}>
+        {current.emoji}
+      </Text>
     </Animated.View>
   );
 }
@@ -86,26 +68,25 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 30,
-    marginVertical: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    marginTop: 12,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
   },
   dotIndicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
   },
   text: {
+    fontFamily: 'DMSans_500Medium',
+    fontWeight: '500',
     fontSize: 13,
-    color: COLORS.textEmphasis,
-    fontWeight: '600',
   },
   emoji: {
-    fontSize: 16,
+    fontSize: 14,
   },
 });

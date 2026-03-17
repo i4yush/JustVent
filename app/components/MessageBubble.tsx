@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Platform } from 'react-native';
-import { COLORS, SHADOWS } from '../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useTheme } from '../theme/ThemeContext';
 
 interface MessageBubbleProps {
   message: string;
@@ -10,15 +11,15 @@ interface MessageBubbleProps {
 
 export default function MessageBubble({ message, role }: MessageBubbleProps) {
   const isUser = role === 'user';
-  const translateY = useRef(new Animated.Value(12)).current;
+  const translateY = useRef(new Animated.Value(20)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const { theme } = useTheme();
 
   useEffect(() => {
     Animated.parallel([
-      Animated.spring(translateY, {
+      Animated.timing(translateY, {
         toValue: 0,
-        friction: 8,
-        tension: 100,
+        duration: 300,
         useNativeDriver: true,
       }),
       Animated.timing(opacity, {
@@ -29,16 +30,13 @@ export default function MessageBubble({ message, role }: MessageBubbleProps) {
     ]).start();
   }, []);
 
-  const webUserStyle = Platform.OS === 'web' ? {
-    background: 'linear-gradient(135deg, #5B8DEF 0%, #5B8DEF 100%)',
-    boxShadow: SHADOWS.userBubble,
+  const webAssistantStyle = Platform.OS === 'web' ? {
+    backdropFilter: 'blur(10px)',
+    WebkitBackdropFilter: 'blur(10px)',
   } : {};
 
-  const webAssistantStyle = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
-    boxShadow: SHADOWS.bubble,
-  } : {};
+  // Simple current timestamp format for illustration
+  const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
     <Animated.View
@@ -48,57 +46,76 @@ export default function MessageBubble({ message, role }: MessageBubbleProps) {
         { transform: [{ translateY }], opacity },
       ]}
     >
-      <View
-        style={[
-          styles.bubble,
-          isUser ? styles.userBubble : styles.assistantBubble,
-          (isUser ? webUserStyle : webAssistantStyle) as any,
-        ]}
-      >
-        <Text style={[styles.text, isUser ? styles.userText : styles.assistantText]}>
-          {message}
-        </Text>
-      </View>
+      {isUser ? (
+        <LinearGradient
+          colors={theme.userBubbleColors as any}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.bubble, styles.userBubble, { shadowColor: theme.accentPrimary }]}
+        >
+          <Text style={[styles.userText, { color: theme.userBubbleText }]}>{message}</Text>
+        </LinearGradient>
+      ) : (
+        <View style={[
+          styles.bubble, 
+          styles.assistantBubble, 
+          webAssistantStyle as any,
+          { backgroundColor: theme.botBubbleBg, borderColor: theme.botBubbleBorder }
+        ]}>
+          <Text style={[styles.assistantText, { color: theme.botBubbleText }]}>{message}</Text>
+        </View>
+      )}
+      <Text style={[styles.timestamp, { alignSelf: isUser ? 'flex-end' : 'flex-start', color: theme.textMuted }]}>{timeString}</Text>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 3,
-    marginHorizontal: 12,
+    maxWidth: '75%',
+    marginVertical: 4,
   },
   userContainer: {
-    alignItems: 'flex-end',
+    alignSelf: 'flex-end',
   },
   assistantContainer: {
-    alignItems: 'flex-start',
+    alignSelf: 'flex-start',
   },
   bubble: {
-    maxWidth: '80%',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 22,
+    borderRadius: 18,
   },
   userBubble: {
-    backgroundColor: '#5B8DEF',
-    borderBottomRightRadius: 6,
+    borderBottomRightRadius: 4,
+    ...Platform.select({
+      web: {
+        boxShadow: '0 4px 8px rgba(0, 0, 0, 0.3)',
+      },
+      default: {
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 4,
+      }
+    }),
   },
   assistantBubble: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1,
-    borderColor: COLORS.glassBorder,
-    borderTopLeftRadius: 6,
-  },
-  text: {
-    fontSize: 15,
-    lineHeight: 21,
+    borderBottomLeftRadius: 4,
   },
   userText: {
-    color: '#FFFFFF',
-    fontWeight: '500',
+    fontFamily: 'DMSans_400Regular', // Default fallback
+    fontSize: 15,
   },
   assistantText: {
-    color: COLORS.textBody,
+    fontFamily: 'DMSans_400Regular', // Default fallback
+    fontSize: 15,
   },
+  timestamp: {
+    fontFamily: 'DMSans_400Regular', // Default fallback
+    fontSize: 11,
+    marginTop: 2,
+    marginHorizontal: 4,
+  }
 });

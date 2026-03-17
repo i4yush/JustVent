@@ -91,18 +91,26 @@ export default function LoginScreen() {
   // Handle Google sign-in response
   useEffect(() => {
     if (response?.type === 'success') {
-      const { id_token } = response.params;
+      // Check both params (id_token) and authentication object (idToken)
+      const idToken = response.params?.id_token || response.authentication?.idToken;
+      
+      if (!idToken) {
+        console.error('Google Auth Success but no idToken found', response);
+        setError(`Sign-in failed: No ID token received. (Type: ${response.type})`);
+        return;
+      }
+
       setLoading(true);
       setError('');
 
-      handleGoogleSignIn(id_token)
+      handleGoogleSignIn(idToken)
         .catch((err) => {
           console.error('Firebase sign-in error:', err);
-          setError('Sign-in failed. Please try again.');
+          setError(`Sign-in failed: ${err.message || 'Please try again.'}`);
         })
         .finally(() => setLoading(false));
     } else if (response?.type === 'error') {
-      setError('Google sign-in was cancelled or failed.');
+      setError(`Google sign-in error: ${response.error?.message || 'Unknown error'}`);
     }
   }, [response]);
 

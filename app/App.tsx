@@ -7,26 +7,20 @@ import LoginScreen from './screens/LoginScreen';
 import ChatScreen from './screens/ChatScreen';
 import ConversationDrawer from './components/ConversationDrawer';
 import { signOutUser } from './utils/auth';
-import {
-  getConversations,
-  deleteConversation,
-  Conversation,
-} from './utils/chatStorage';
-import { COLORS } from './constants/theme';
+import { getConversations, deleteConversation, Conversation } from './utils/chatStorage';
+import { ThemeProvider, useTheme } from './theme/ThemeContext';
 
 type AuthState = 'loading' | 'unauthenticated' | 'authenticated';
 
-export default function App() {
+function AppContent() {
   const [authState, setAuthState] = useState<AuthState>('loading');
   const [user, setUser] = useState<User | null>(null);
-
-  // Conversation management
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [chatKey, setChatKey] = useState(0); // Force re-mount on conversation switch
+  const [chatKey, setChatKey] = useState(0);
+  const { theme } = useTheme();
 
-  // Listen for auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged((firebaseUser) => {
       if (firebaseUser) {
@@ -95,16 +89,14 @@ export default function App() {
     if (user) loadConversations(user.uid);
   };
 
-  // Loading splash
   if (authState === 'loading') {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.accent} />
+      <View style={[styles.loadingContainer, { backgroundColor: theme.backgroundColors[0] || '#0D0D1A' }]}>
+        <ActivityIndicator size="large" color={theme.accentPrimary} />
       </View>
     );
   }
 
-  // Not logged in
   if (authState === 'unauthenticated') {
     return (
       <SafeAreaProvider>
@@ -113,7 +105,6 @@ export default function App() {
     );
   }
 
-  // Logged in
   return (
     <SafeAreaProvider>
       <ChatScreen
@@ -140,10 +131,17 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: COLORS.deepBackground,
     justifyContent: 'center',
     alignItems: 'center',
   },

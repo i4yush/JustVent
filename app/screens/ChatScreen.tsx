@@ -12,20 +12,25 @@ import {
   SafeAreaView,
   StatusBar,
   ActivityIndicator,
+  Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent
 } from 'react-native';
 import { User } from 'firebase/auth';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import MessageBubble from '../components/MessageBubble';
 import TypingIndicator from '../components/TypingIndicator';
 import EmotionBadge from '../components/EmotionBadge';
 import { sendMessage, ChatResponse } from '../utils/api';
-import { COLORS, EMOTION_GRADIENTS, SHADOWS } from '../constants/theme';
 import {
   createConversation,
   addMessage as addFirestoreMessage,
   getMessages,
   updateConversationMeta,
 } from '../utils/chatStorage';
+import { useTheme } from '../theme/ThemeContext';
+import { getThemeFonts } from '../theme/themes';
 
 interface Message {
   id: string;
@@ -59,44 +64,33 @@ export default function ChatScreen({
   const [isFocused, setIsFocused] = useState(false);
   const [language, setLanguage] = useState<'english' | 'hinglish'>('english');
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  const [showScrollDown, setShowScrollDown] = useState(false);
 
-  // Track conversation ID for this session
+  // Theme support
+  const { theme, isTransitioning } = useTheme();
+  const themeFadeAnim = useRef(new Animated.Value(1)).current;
+  const fonts = getThemeFonts(theme.fontStyle);
+
   const conversationIdRef = useRef<string | null>(initialConversationId);
   const messageCountRef = useRef(0);
   const flatListRef = useRef<FlatList>(null);
 
-  // Background gradient animation values
-  const gradientTopAnim = useRef(new Animated.Value(0)).current;
-  const gradientBottomAnim = useRef(new Animated.Value(0)).current;
-  const [prevEmotionIndex, setPrevEmotionIndex] = useState(0);
-
-  // Header entrance animation
   const headerTranslateY = useRef(new Animated.Value(-20)).current;
   const headerOpacity = useRef(new Animated.Value(0)).current;
-
-  // Floating orb animations
-  const orb1X = useRef(new Animated.Value(0)).current;
-  const orb1Y = useRef(new Animated.Value(0)).current;
-  const orb1Opacity = useRef(new Animated.Value(0.14)).current;
-  const orb2X = useRef(new Animated.Value(0)).current;
-  const orb2Y = useRef(new Animated.Value(0)).current;
-  const orb2Opacity = useRef(new Animated.Value(0.12)).current;
-  const orb3X = useRef(new Animated.Value(0)).current;
-  const orb3Y = useRef(new Animated.Value(0)).current;
-  const orb3Opacity = useRef(new Animated.Value(0.16)).current;
-
-  // Empty state pulsing orb
   const emptyOrbScale = useRef(new Animated.Value(1)).current;
-
-  // Send button glow pulse
   const sendScale = useRef(new Animated.Value(1)).current;
-
-  // Input focus border animation
+  const sendPulse = useRef(new Animated.Value(1)).current;
   const focusBorderAnim = useRef(new Animated.Value(0)).current;
 
-  const emotionKeys = Object.keys(EMOTION_GRADIENTS);
+  // Fade transition for theme switching
+  useEffect(() => {
+    if (isTransitioning) {
+      Animated.timing(themeFadeAnim, { toValue: 0.2, duration: 150, useNativeDriver: true }).start();
+    } else {
+      Animated.timing(themeFadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }).start();
+    }
+  }, [isTransitioning, themeFadeAnim]);
 
-  // Load existing conversation messages on mount
   useEffect(() => {
     if (initialConversationId) {
       loadExistingMessages(initialConversationId);
@@ -112,11 +106,10 @@ export default function ChatScreen({
         content: m.content,
         role: m.role,
         emotion: m.emotion,
-      }));
+      })).reverse();
       setMessages(loaded);
       messageCountRef.current = loaded.length;
 
-      // Set emotion from last assistant message
       const lastAssistant = [...stored].reverse().find(m => m.role === 'assistant');
       if (lastAssistant?.emotion) {
         setCurrentEmotion(lastAssistant.emotion);
@@ -128,9 +121,7 @@ export default function ChatScreen({
     }
   };
 
-  // Mount effects (animations)
   useEffect(() => {
-    // Header entrance
     Animated.parallel([
       Animated.spring(headerTranslateY, {
         toValue: 0,
@@ -145,78 +136,14 @@ export default function ChatScreen({
       }),
     ]).start();
 
-    // Floating orb loops
-    const createOrbLoop = (
-      xVal: Animated.Value,
-      yVal: Animated.Value,
-      opacityVal: Animated.Value,
-      xRange: [number, number],
-      yRange: [number, number],
-      opRange: [number, number],
-      duration: number
-    ) => {
-      return Animated.loop(
-        Animated.sequence([
-          Animated.parallel([
-            Animated.timing(xVal, { toValue: xRange[1], duration, useNativeDriver: true }),
-            Animated.timing(yVal, { toValue: yRange[1], duration, useNativeDriver: true }),
-            Animated.timing(opacityVal, { toValue: opRange[1], duration, useNativeDriver: true }),
-          ]),
-          Animated.parallel([
-            Animated.timing(xVal, { toValue: xRange[0], duration, useNativeDriver: true }),
-            Animated.timing(yVal, { toValue: yRange[0], duration, useNativeDriver: true }),
-            Animated.timing(opacityVal, { toValue: opRange[0], duration, useNativeDriver: true }),
-          ]),
-        ])
-      );
-    };
-
-    createOrbLoop(orb1X, orb1Y, orb1Opacity, [-30, 30], [-20, 20], [0.12, 0.18], 8000).start();
-    createOrbLoop(orb2X, orb2Y, orb2Opacity, [20, -20], [30, -10], [0.1, 0.16], 10000).start();
-    createOrbLoop(orb3X, orb3Y, orb3Opacity, [-15, 25], [-25, 15], [0.13, 0.18], 12000).start();
-
-    // Empty state orb pulse
     Animated.loop(
       Animated.sequence([
-        Animated.timing(emptyOrbScale, {
-          toValue: 1.08,
-          duration: 1500,
-          useNativeDriver: true,
-        }),
-        Animated.timing(emptyOrbScale, {
-          toValue: 1,
-          duration: 1500,
-          useNativeDriver: true,
-        }),
+        Animated.timing(emptyOrbScale, { toValue: 1.08, duration: 1500, useNativeDriver: true }),
+        Animated.timing(emptyOrbScale, { toValue: 1, duration: 1500, useNativeDriver: true }),
       ])
     ).start();
   }, []);
 
-  // Background gradient on emotion change
-  useEffect(() => {
-    const targetIndex = emotionKeys.indexOf(currentEmotion);
-    if (targetIndex === -1) return;
-
-    gradientTopAnim.setValue(prevEmotionIndex);
-    gradientBottomAnim.setValue(prevEmotionIndex);
-
-    Animated.parallel([
-      Animated.timing(gradientTopAnim, {
-        toValue: targetIndex,
-        duration: 800,
-        useNativeDriver: false,
-      }),
-      Animated.timing(gradientBottomAnim, {
-        toValue: targetIndex,
-        duration: 800,
-        useNativeDriver: false,
-      }),
-    ]).start();
-
-    setPrevEmotionIndex(targetIndex);
-  }, [currentEmotion]);
-
-  // Input focus border animation
   useEffect(() => {
     Animated.timing(focusBorderAnim, {
       toValue: isFocused ? 1 : 0,
@@ -225,44 +152,26 @@ export default function ChatScreen({
     }).start();
   }, [isFocused]);
 
-  // Send button glow pulse when text present
-  useEffect(() => {
-    if (inputText.trim()) {
-      const pulse = Animated.loop(
-        Animated.sequence([
-          Animated.timing(sendScale, { toValue: 1.05, duration: 800, useNativeDriver: true }),
-          Animated.timing(sendScale, { toValue: 1, duration: 800, useNativeDriver: true }),
-        ])
-      );
-      pulse.start();
-      return () => pulse.stop();
-    } else {
-      sendScale.setValue(1);
-    }
-  }, [inputText]);
-
-  const gradientTopColor = gradientTopAnim.interpolate({
-    inputRange: emotionKeys.map((_, i) => i),
-    outputRange: emotionKeys.map(k => EMOTION_GRADIENTS[k][0]),
-    extrapolate: 'clamp',
-  });
-
-  const gradientBottomColor = gradientBottomAnim.interpolate({
-    inputRange: emotionKeys.map((_, i) => i),
-    outputRange: emotionKeys.map(k => EMOTION_GRADIENTS[k][1]),
-    extrapolate: 'clamp',
-  });
-
   const inputBorderColor = focusBorderAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: ['rgba(255,255,255,0.15)', 'rgba(91,141,239,0.6)'],
+    outputRange: [theme.inputBorder, theme.inputFocusBorder],
   });
 
   const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+  const pulseSendButton = () => {
+    sendPulse.setValue(1);
+    Animated.sequence([
+      Animated.timing(sendPulse, { toValue: 1.1, duration: 100, useNativeDriver: true }),
+      Animated.timing(sendPulse, { toValue: 1, duration: 100, useNativeDriver: true })
+    ]).start();
+  };
+
   const handleSend = async () => {
     const text = inputText.trim();
     if (!text) return;
+
+    pulseSendButton();
 
     const userMessage: Message = {
       id: `msg-${Date.now()}`,
@@ -270,11 +179,11 @@ export default function ChatScreen({
       role: 'user',
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages(prev => [userMessage, ...prev]);
     setInputText('');
     setIsTyping(true);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
 
-    // Create conversation on first message
     let convId = conversationIdRef.current;
     if (!convId) {
       try {
@@ -288,7 +197,10 @@ export default function ChatScreen({
 
     try {
       const sessionId = convId || `session-${Date.now()}`;
+      console.log('Sending message to backend...', { sessionId, text, userId: user.uid });
+      const startTime = Date.now();
       const response: ChatResponse = await sendMessage(sessionId, text, language, user.uid);
+      console.log(`Received response in ${Date.now() - startTime}ms`, response);
 
       if (response.preMessage) {
         const preMsg: Message = {
@@ -297,7 +209,7 @@ export default function ChatScreen({
           role: 'assistant',
           emotion: response.emotion,
         };
-        setMessages(prev => [...prev, preMsg]);
+        setMessages(prev => [preMsg, ...prev]);
 
         const preDelay = Math.min(800 + response.preMessage.length * 12, 3500);
         await delay(preDelay);
@@ -314,11 +226,11 @@ export default function ChatScreen({
       };
 
       setIsTyping(false);
-      setMessages(prev => [...prev, botMessage]);
+      setMessages(prev => [botMessage, ...prev]);
       setCurrentEmotion(response.emotion);
       setMoodContext(response.moodContext);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
 
-      // Save to Firestore
       if (convId) {
         try {
           await addFirestoreMessage(user.uid, convId, {
@@ -342,13 +254,15 @@ export default function ChatScreen({
         }
       }
     } catch (err) {
+      console.error('Chat handleSend failed:', err);
       setIsTyping(false);
       const errorMessage: Message = {
         id: `msg-${Date.now()}-err`,
         content: "Hey, I'm having a little moment right now. Give me a sec 🫧",
         role: 'assistant',
       };
-      setMessages(prev => [...prev, errorMessage]);
+      setMessages(prev => [errorMessage, ...prev]);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
     }
   };
 
@@ -356,405 +270,370 @@ export default function ChatScreen({
     <MessageBubble message={item.content} role={item.role} emotion={item.emotion} />
   );
 
-  const webHeaderStyle = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(20px)',
-    WebkitBackdropFilter: 'blur(20px)',
-  } : {};
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const yOffset = event.nativeEvent.contentOffset.y;
+    setShowScrollDown(yOffset > 100);
+  };
 
-  const webHeaderTitleStyle = Platform.OS === 'web' ? {
-    textShadow: SHADOWS.headerGlow,
-  } : {};
+  const scrollToBottom = () => {
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
 
-  const webInputContainerStyle = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(24px)',
-    WebkitBackdropFilter: 'blur(24px)',
-    boxShadow: SHADOWS.inputDock,
-  } : {};
-
-  const webSendGlowStyle = Platform.OS === 'web' && inputText.trim() ? {
-    boxShadow: SHADOWS.sendGlow,
-  } : {};
-
-  const webOrbStyle = Platform.OS === 'web' ? {
-    filter: 'blur(80px)',
-  } : {};
-
-  const webEmptyOrbStyle = Platform.OS === 'web' ? {
-    boxShadow: SHADOWS.emptyOrb,
-  } : {};
+  const webHeaderStyle = Platform.OS === 'web' ? { backdropFilter: `blur(${theme.glassBlur}px)`, WebkitBackdropFilter: `blur(${theme.glassBlur}px)` } : {};
+  const webInputContainerStyle = Platform.OS === 'web' ? { backdropFilter: `blur(${theme.glassBlur}px)`, WebkitBackdropFilter: `blur(${theme.glassBlur}px)` } : {};
 
   return (
-    <View style={styles.container}>
+    <Animated.View style={[styles.container, { backgroundColor: theme.backgroundColors[0], opacity: themeFadeAnim }]}>
       <StatusBar barStyle="light-content" />
 
-      {/* Animated ambient background overlay */}
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFillObject,
-          {
-            backgroundColor: gradientTopColor,
-            opacity: 0.6,
-          },
-        ]}
-      />
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFillObject,
-          {
-            backgroundColor: gradientBottomColor,
-            opacity: 0.3,
-          },
-        ]}
+      {/* Background handling: Use image if available, else fallback to gradient */}
+      {theme.backgroundImage ? (
+        <Image 
+          source={theme.backgroundImage}
+          style={[StyleSheet.absoluteFillObject, { width: '100%', height: '100%' }]}
+          resizeMode="cover"
+        />
+      ) : (
+        <LinearGradient 
+          colors={theme.backgroundColors as any}
+          style={StyleSheet.absoluteFillObject}
+        />
+      )}
+      <LinearGradient 
+        colors={['transparent', 'rgba(0,0,0,0.5)']}
+        style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' } as any]} 
       />
 
-      {/* Floating orbs */}
-      <Animated.View
-        style={[
-          styles.orb,
-          styles.orb1,
-          webOrbStyle as any,
-          {
-            opacity: orb1Opacity,
-            transform: [{ translateX: orb1X }, { translateY: orb1Y }],
-          },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.orb,
-          styles.orb2,
-          webOrbStyle as any,
-          {
-            opacity: orb2Opacity,
-            transform: [{ translateX: orb2X }, { translateY: orb2Y }],
-          },
-        ]}
-      />
-      <Animated.View
-        style={[
-          styles.orb,
-          styles.orb3,
-          webOrbStyle as any,
-          {
-            opacity: orb3Opacity,
-            transform: [{ translateX: orb3X }, { translateY: orb3Y }],
-          },
-        ]}
-      />
-
-      <SafeAreaView style={styles.safeArea}>
-        {/* Glass Header */}
-        <Animated.View
+      {theme.glowOrbs.map((orb, index) => (
+        <View 
+          key={index}
           style={[
-            styles.header,
-            webHeaderStyle as any,
-            {
-              transform: [{ translateY: headerTranslateY }],
-              opacity: headerOpacity,
-            },
-          ]}
-        >
-          <View style={styles.headerRow}>
-            {/* Hamburger menu */}
-            <TouchableOpacity
-              style={styles.hamburger}
-              onPress={onOpenDrawer}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.hamburgerText}>☰</Text>
-            </TouchableOpacity>
+            styles.orb,
+            { 
+              pointerEvents: 'none',
+              backgroundColor: orb.color,
+              width: orb.size,
+              height: orb.size,
+              borderRadius: orb.size / 2,
+              ...(orb.position === 'top-right' ? { top: -50, right: -50 } : { bottom: 50, left: -50 }),
+              ...Platform.select({ web: { filter: `blur(${orb.size / 4}px)` } }),
+            }
+          ]} 
+        />
+      ))}
 
-            <View style={styles.headerCenter}>
-              <Text style={[styles.headerTitle, webHeaderTitleStyle as any]}>JustVent</Text>
-              <Text style={styles.headerSubtitle}>let it out. we're listening. 🫧</Text>
-            </View>
+      {/* Glass Header */}
+      <Animated.View
+         style={[
+           styles.header,
+           webHeaderStyle as any,
+           { 
+             backgroundColor: theme.headerBg,
+             borderBottomColor: theme.headerBorder,
+             transform: [{ translateY: headerTranslateY }], 
+             opacity: headerOpacity 
+           },
+         ]}
+      >
+        <SafeAreaView style={styles.headerSafeArea}>
+           <View style={styles.headerRow}>
+             <TouchableOpacity style={styles.hamburger} onPress={onOpenDrawer} activeOpacity={0.7}>
+               <View style={styles.hamburgerLine} />
+               <View style={styles.hamburgerLine} />
+               <View style={styles.hamburgerLine} />
+             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.langToggle}
-              onPress={() => setLanguage(prev => prev === 'english' ? 'hinglish' : 'english')}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.langToggleText}>
-                {language === 'english' ? 'EN' : 'HI'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
+             <View style={styles.headerCenter}>
+               <Text style={[styles.headerTitle, { color: theme.textPrimary, fontFamily: fonts.heading }]}>JustVent</Text>
+             </View>
 
-        {/* Emotion Badge */}
+             {user.photoURL ? (
+                 <Image source={{ uri: user.photoURL }} style={[styles.avatarImage, { borderColor: theme.accentSecondary }]} />
+             ) : (
+                 <View style={[styles.avatarPlaceholder, { borderColor: theme.accentSecondary }]} />
+             )}
+           </View>
+        </SafeAreaView>
+      </Animated.View>
+
+      <View style={{ zIndex: 10 }}>
         <EmotionBadge emotion={currentEmotion} moodContext={moodContext} />
+      </View>
 
-        {/* Messages */}
-        <KeyboardAvoidingView
-          style={styles.chatArea}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={90}
-        >
-          {isLoadingMessages ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={COLORS.accent} />
-              <Text style={styles.loadingText}>Loading messages...</Text>
-            </View>
-          ) : (
-            <FlatList
-              ref={flatListRef}
-              data={messages}
-              renderItem={renderItem}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.messagesList}
-              onContentSizeChange={() =>
-                flatListRef.current?.scrollToEnd({ animated: true })
+      <KeyboardAvoidingView
+        style={styles.chatArea}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      >
+        {isLoadingMessages ? (
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={theme.accentPrimary} />
+            <Text style={[styles.loadingText, { color: theme.textMuted, fontFamily: fonts.body }]}>Loading messages...</Text>
+          </View>
+        ) : (
+          <FlatList
+            ref={flatListRef}
+            data={messages}
+            renderItem={renderItem}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.messagesList}
+            inverted
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Animated.View style={[
+                  styles.emptyOrb, 
+                  { 
+                    transform: [{ scale: emptyOrbScale }], 
+                    backgroundColor: theme.emptyStateCircleBg,
+                    borderColor: theme.emptyStateCircleBorder
+                  }
+                ]}>
+                  <Text style={{ fontFamily: fonts.heading, fontWeight: 'bold', fontSize: 32, color: theme.accentPrimary, opacity: 0.8 }}>jv</Text>
+                </Animated.View>
+                <Text style={[styles.emptyText, { color: theme.textPrimary, fontFamily: fonts.heading }]}>
+                  what's on your mind?
+                </Text>
+                <Text style={[styles.emptySubtext, { color: theme.textSecondary, fontFamily: fonts.body }]}>
+                  I'm here to listen, no judgment.
+                </Text>
+              </View>
+            }
+            ListHeaderComponent={
+              isTyping ? <View style={{ paddingVertical: 8 }}><TypingIndicator /></View> : null
+            }
+          />
+        )}
+
+        {showScrollDown && (
+          <TouchableOpacity style={[styles.scrollDownButton, { backgroundColor: theme.glassBg, borderColor: theme.glassBorder }]} onPress={scrollToBottom}>
+            <Text style={[styles.scrollDownText, { color: theme.textPrimary, fontFamily: fonts.body }]}>↓ scroll to latest</Text>
+          </TouchableOpacity>
+        )}
+
+        <SafeAreaView style={[styles.inputDockSafeArea, { backgroundColor: theme.inputBarBg }]}>
+          <View style={[styles.inputContainer, webInputContainerStyle as any]}>
+            <Animated.View style={[
+              styles.inputWrapper, 
+              { 
+                backgroundColor: theme.inputBg, 
+                borderColor: inputBorderColor,
+                shadowColor: theme.accentPrimary,
+                shadowOpacity: isFocused ? 0.3 : 0,
+                shadowRadius: 10,
+                elevation: isFocused ? 4 : 0,
               }
-              ListEmptyComponent={
-                <View style={styles.emptyContainer}>
-                  <Animated.View
-                    style={[
-                      styles.emptyOrb,
-                      webEmptyOrbStyle as any,
-                      { transform: [{ scale: emptyOrbScale }] },
-                    ]}
-                  >
-                    <Text style={styles.emptyEmoji}>💬</Text>
-                  </Animated.View>
-                  <Text style={styles.emptyText}>
-                    {language === 'hinglish' ? 'Aaj kaisa feel ho raha hai?' : 'How are you feeling today?'}
-                  </Text>
-                  <Text style={styles.emptySubtext}>
-                    {language === 'hinglish' ? 'Main sun raha hoon' : "I'm here to listen"}
-                  </Text>
-                </View>
-              }
-            />
-          )}
-
-          {isTyping && <TypingIndicator />}
-
-          {/* Floating Glass Input Dock */}
-          <Animated.View
-            style={[
-              styles.inputContainer,
-              webInputContainerStyle as any,
-              { borderColor: inputBorderColor },
-            ]}
-          >
-            <TextInput
-              style={styles.input}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder={language === 'hinglish' ? 'Kuch bolo...' : 'what\'s on your mind...'}
-              placeholderTextColor={COLORS.textMuted}
-              multiline
-              maxLength={500}
-              onSubmitEditing={handleSend}
-              returnKeyType="send"
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => setIsFocused(false)}
-            />
-            <Animated.View
-              style={[
-                styles.sendButtonWrapper,
-                { transform: [{ scale: sendScale }] },
-              ]}
-            >
-              <TouchableOpacity
+            ]}>
+              <TextInput
                 style={[
-                  styles.sendButton,
-                  !inputText.trim() && styles.sendButtonDisabled,
-                  webSendGlowStyle as any,
+                  styles.input, 
+                  { color: theme.textPrimary, fontFamily: fonts.body },
+                  Platform.OS === 'web' && { outlineStyle: 'none' } as any
                 ]}
+                value={inputText}
+                onChangeText={setInputText}
+                placeholder="what's on your mind..."
+                placeholderTextColor={theme.textMuted}
+                multiline
+                maxLength={1000}
+                onSubmitEditing={handleSend}
+                returnKeyType="send"
+                onFocus={() => setIsFocused(true)}
+                onBlur={() => setIsFocused(false)}
+              />
+            </Animated.View>
+            <Animated.View style={[{ transform: [{ scale: sendPulse }] }]}>
+              <TouchableOpacity
+                style={[styles.sendButtonContainer, !inputText.trim() && { opacity: 0.4 }]}
                 onPress={handleSend}
                 disabled={!inputText.trim() || isTyping}
+                activeOpacity={0.8}
+                onPressIn={() => Animated.spring(sendScale, { toValue: 0.92, useNativeDriver: true }).start()}
+                onPressOut={() => Animated.spring(sendScale, { toValue: 1, useNativeDriver: true }).start()}
               >
-                <Text style={styles.sendButtonText}>↑</Text>
+                  <Animated.View style={[styles.sendButtonGlow, { shadowColor: theme.sendButtonGlow, transform: [{ scale: sendScale }] }]}>
+                      <LinearGradient
+                        colors={(inputText.trim() ? theme.sendButtonColors : ['#475569', '#334155']) as any}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.sendButtonInner}
+                      >
+                        <Text style={styles.sendButtonText}>↑</Text>
+                      </LinearGradient>
+                  </Animated.View>
               </TouchableOpacity>
             </Animated.View>
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </View>
+          </View>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.deepBackground,
   },
-  safeArea: {
-    flex: 1,
-  },
-  // Floating orbs
   orb: {
     position: 'absolute',
-    borderRadius: 999,
   },
-  orb1: {
-    width: 400,
-    height: 400,
-    backgroundColor: '#5B8DEF',
-    top: -100,
-    left: -100,
-  },
-  orb2: {
-    width: 350,
-    height: 350,
-    backgroundColor: '#5B8DEF',
-    bottom: 100,
-    right: -80,
-  },
-  orb3: {
-    width: 500,
-    height: 500,
-    backgroundColor: '#5B8DEF',
-    top: '40%' as any,
-    left: '20%' as any,
-  },
-  // Glass header
   header: {
-    paddingTop: 12,
-    paddingBottom: 8,
-    backgroundColor: 'rgba(255,255,255,0.07)',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.12)',
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
+    zIndex: 100,
+  },
+  headerSafeArea: {
+    width: '100%',
   },
   headerRow: {
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
+    justifyContent: 'space-between',
   },
   hamburger: {
-    width: 40,
+    width: 32,
     height: 40,
     justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'flex-start',
   },
-  hamburgerText: {
-    fontSize: 20,
-    color: COLORS.textPrimary,
+  hamburgerLine: {
+    width: 18,
+    height: 2,
+    backgroundColor: '#94A3B8',
+    marginBottom: 3,
+    borderRadius: 2,
   },
   headerCenter: {
     flex: 1,
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    color: COLORS.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: 13,
+    fontWeight: '600',
+    fontSize: 20,
     letterSpacing: 0.5,
-    color: COLORS.textSecondary,
-    marginTop: 2,
   },
-  langToggle: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+  avatarImage: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
   },
-  langToggleText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 1,
+  avatarPlaceholder: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    backgroundColor: '#1E293B',
   },
   chatArea: {
     flex: 1,
   },
   messagesList: {
-    paddingVertical: 8,
-    flexGrow: 1,
-    justifyContent: 'flex-end',
+    paddingTop: 120, 
+    paddingBottom: 20,
+    paddingHorizontal: 16,
   },
-  // Loading state
-  loadingContainer: {
+  centerContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   loadingText: {
-    color: COLORS.textMuted,
     fontSize: 14,
     marginTop: 12,
   },
-  // Empty state
   emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingBottom: 60,
+    justifyContent: 'center',
+    marginTop: 80,
+    transform: [{ scaleY: -1 }] 
   },
   emptyOrb: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: 'rgba(91,141,239,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(91,141,239,0.3)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  emptyEmoji: {
-    fontSize: 48,
+    marginBottom: 24,
   },
   emptyText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: COLORS.textSoft,
+    fontWeight: '600',
+    fontSize: 22,
   },
   emptySubtext: {
     fontSize: 14,
-    color: COLORS.textSubtle,
-    marginTop: 4,
+    marginTop: 8,
+    fontStyle: 'italic',
   },
-  // Floating glass input dock
+  inputDockSafeArea: {
+  },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    marginHorizontal: 12,
-    marginBottom: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 16,
+    paddingBottom: Platform.OS === 'ios' ? 12 : 24,
+    paddingTop: 12,
+    backgroundColor: 'transparent',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  inputWrapper: {
+    flex: 1,
     borderWidth: 1,
-    borderColor: COLORS.glassBorder,
+    borderRadius: 24,
+    marginRight: 10,
   },
   input: {
-    flex: 1,
-    minHeight: 40,
-    maxHeight: 100,
-    backgroundColor: 'transparent',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: 46,
+    maxHeight: 120,
+    paddingHorizontal: 18,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 10,
     fontSize: 15,
-    color: COLORS.textPrimary,
   },
-  sendButtonWrapper: {
-    marginLeft: 8,
-  },
-  sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.accent,
+  sendButtonContainer: {
+    width: 46,
+    height: 46,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  sendButtonDisabled: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
+  sendButtonGlow: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  sendButtonInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 23,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   sendButtonText: {
-    color: '#fff',
+    color: 'white',
     fontSize: 20,
-    fontWeight: '700',
+    fontWeight: 'bold',
   },
+  scrollDownButton: {
+    position: 'absolute',
+    bottom: 90,
+    alignSelf: 'center',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    ...Platform.select({ web: { backdropFilter: 'blur(10px)' } }),
+    zIndex: 10,
+  },
+  scrollDownText: {
+    fontSize: 13,
+  }
 });
