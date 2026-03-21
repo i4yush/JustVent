@@ -127,21 +127,18 @@ router.post('/chat', async (req, res) => {
     // 8. Build messages array for Groq
     const chatMessages = [];
 
-    // Add conversation history
+    // Add conversation history (filter out any corrupted turns missing role/content)
     for (const turn of lastNTurns) {
-      chatMessages.push({
-        role: turn.role,
-        content: turn.content
-      });
+      if (turn && typeof turn.role === 'string' && typeof turn.content === 'string') {
+        chatMessages.push({
+          role: turn.role,
+          content: turn.content
+        });
+      }
     }
 
     // Add current user message
     chatMessages.push({ role: 'user', content: message });
-    
-    console.log("----- DIAGNOSTICS -----");
-    console.log("systemPrompt:", systemPrompt);
-    console.log("chatMessages:", JSON.stringify(chatMessages, null, 2));
-    console.log("-----------------------");
 
     // 9. Call Groq
     const rawReply = await chat(systemPrompt, chatMessages);
