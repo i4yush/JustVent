@@ -1,42 +1,43 @@
-// Authentication utilities for JustVent
-// Uses expo-auth-session for Google OAuth + Firebase Auth
-
+import { Platform } from 'react-native';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   GoogleAuthProvider,
   signInWithCredential,
-  signOut,
+  signOut as firebaseSignOut,
   onAuthStateChanged as firebaseOnAuthStateChanged,
   User,
 } from 'firebase/auth';
 import { auth } from './firebase';
-import * as Google from 'expo-auth-session/providers/google';
-import * as WebBrowser from 'expo-web-browser';
-
-// Required for Expo web browser auth redirect
-WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
 
-/**
- * Hook config for Google Auth request.
- * Call this at the top level of a component:
- *   const [request, response, promptAsync] = useGoogleAuth();
- */
-export function useGoogleAuth() {
-  return Google.useAuthRequest({
+// We only configure the native GoogleSignin module if not on Web.
+if (Platform.OS !== 'web') {
+  GoogleSignin.configure({
     webClientId: GOOGLE_WEB_CLIENT_ID,
-    responseType: 'id_token',
-    // For Android standalone builds, also add:
-    // androidClientId: 'YOUR_ANDROID_CLIENT_ID',
-    // For iOS standalone builds, also add:
-    // iosClientId: 'YOUR_IOS_CLIENT_ID',
   });
 }
 
+// Dummy hook to prevent breaking LoginScreen if it still tries to import useGoogleAuth
+export function useGoogleAuth() {
+  return [true, null, () => {}] as const; 
+}
+
 /**
- * Exchanges the Google auth response for a Firebase credential and signs in.
+ * Native Google Sign In
  */
-export async function handleGoogleSignIn(idToken: string): Promise<User> {
+export async function handleGoogleSignIn(): Promise<User> {
+  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+  const response = await GoogleSignin.signIn();
+  
+  // The structure changed slightly in newer versions, but wait, usually it is signIn() -> User object.
+  // We use data.idToken for standard v11+
+  const idToken = response.data?.idToken || (response as any).idToken;
+  
+  if (!idToken) {
+    throw new Error('No ID token found from Google Auth');
+  }
+
   const credential = GoogleAuthProvider.credential(idToken);
   const result = await signInWithCredential(auth, credential);
   return result.user;
@@ -46,7 +47,14 @@ export async function handleGoogleSignIn(idToken: string): Promise<User> {
  * Signs out the current user.
  */
 export async function signOutUser(): Promise<void> {
-  await signOut(auth);
+  if (Platform.OS !== 'web') {
+    try {
+      await GoogleSignin.signOut();
+    } catch (e) {
+      console.log("Not signed in natively");
+    }
+  }
+  await firebaseSignOut(auth);
 }
 
 /**

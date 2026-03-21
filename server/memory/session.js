@@ -1,15 +1,27 @@
-/** @type {Map<string, { sessionId: string, turns: Array<{ role: string, content: string, emotion: string, timestamp: string }>, moodState: object }>} */
+/** @type {Map<string, { sessionKey: string, turns: Array<{ role: string, content: string, emotion: string, timestamp: string }>, moodState: object }>} */
 const sessions = new Map();
 
 /**
- * Gets a session by ID, creating a new one if it doesn't exist.
+ * Builds a composite session key from userId and sessionId.
+ * @param {string} userId
  * @param {string} sessionId
- * @returns {{ sessionId: string, turns: Array, moodState: object }}
+ * @returns {string}
  */
-function getSession(sessionId) {
-  if (!sessions.has(sessionId)) {
-    sessions.set(sessionId, {
-      sessionId,
+function buildKey(userId, sessionId) {
+  return userId ? `${userId}:${sessionId}` : sessionId;
+}
+
+/**
+ * Gets a session by composite key, creating a new one if it doesn't exist.
+ * @param {string} userId
+ * @param {string} sessionId
+ * @returns {{ sessionKey: string, turns: Array, moodState: object }}
+ */
+function getSession(userId, sessionId) {
+  const key = buildKey(userId, sessionId);
+  if (!sessions.has(key)) {
+    sessions.set(key, {
+      sessionKey: key,
       turns: [],
       moodState: {
         currentMood: 'neutral',
@@ -19,16 +31,17 @@ function getSession(sessionId) {
       }
     });
   }
-  return sessions.get(sessionId);
+  return sessions.get(key);
 }
 
 /**
  * Appends a turn to the session, trimming to the last 10 turns.
+ * @param {string} userId
  * @param {string} sessionId
  * @param {{ role: string, content: string, emotion: string, timestamp: string }} turn
  */
-function addTurn(sessionId, turn) {
-  const session = getSession(sessionId);
+function addTurn(userId, sessionId, turn) {
+  const session = getSession(userId, sessionId);
   session.turns.push(turn);
   if (session.turns.length > 10) {
     session.turns = session.turns.slice(-10);
@@ -37,21 +50,24 @@ function addTurn(sessionId, turn) {
 
 /**
  * Returns the last N turns for the session.
+ * @param {string} userId
  * @param {string} sessionId
  * @param {number} n
  * @returns {Array}
  */
-function getLastNTurns(sessionId, n) {
-  const session = getSession(sessionId);
+function getLastNTurns(userId, sessionId, n) {
+  const session = getSession(userId, sessionId);
   return session.turns.slice(-n);
 }
 
 /**
  * Deletes a session from the map.
+ * @param {string} userId
  * @param {string} sessionId
  */
-function clearSession(sessionId) {
-  sessions.delete(sessionId);
+function clearSession(userId, sessionId) {
+  const key = buildKey(userId, sessionId);
+  sessions.delete(key);
 }
 
 module.exports = { getSession, addTurn, getLastNTurns, clearSession };

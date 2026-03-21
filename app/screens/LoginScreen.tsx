@@ -10,12 +10,11 @@ import {
   Platform,
 } from 'react-native';
 import { COLORS, SHADOWS } from '../constants/theme';
-import { useGoogleAuth, handleGoogleSignIn } from '../utils/auth';
+import { handleGoogleSignIn } from '../utils/auth';
 
 export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [request, response, promptAsync] = useGoogleAuth();
 
   // Entrance animations
   const logoScale = useRef(new Animated.Value(0.8)).current;
@@ -88,35 +87,17 @@ export default function LoginScreen() {
     createLoop(orb2X, orb2Y, [15, -15], [20, -10], 10000).start();
   }, []);
 
-  // Handle Google sign-in response
-  useEffect(() => {
-    if (response?.type === 'success') {
-      // Check both params (id_token) and authentication object (idToken)
-      const idToken = response.params?.id_token || response.authentication?.idToken;
-      
-      if (!idToken) {
-        console.error('Google Auth Success but no idToken found', response);
-        setError(`Sign-in failed: No ID token received. (Type: ${response.type})`);
-        return;
-      }
-
-      setLoading(true);
+  const handlePress = async () => {
+    try {
       setError('');
-
-      handleGoogleSignIn(idToken)
-        .catch((err) => {
-          console.error('Firebase sign-in error:', err);
-          setError(`Sign-in failed: ${err.message || 'Please try again.'}`);
-        })
-        .finally(() => setLoading(false));
-    } else if (response?.type === 'error') {
-      setError(`Google sign-in error: ${response.error?.message || 'Unknown error'}`);
+      setLoading(true);
+      await handleGoogleSignIn();
+    } catch (err: any) {
+      console.error('Sign in error:', err);
+      setError(`Sign-in failed: ${err.message || 'Unknown error occurred'}`);
+    } finally {
+      setLoading(false);
     }
-  }, [response]);
-
-  const handlePress = () => {
-    setError('');
-    promptAsync();
   };
 
   const webOrbStyle = Platform.OS === 'web' ? { filter: 'blur(80px)' } : {};
@@ -184,7 +165,7 @@ export default function LoginScreen() {
         <TouchableOpacity
           style={[styles.googleButton, loading && styles.googleButtonDisabled]}
           onPress={handlePress}
-          disabled={loading || !request}
+          disabled={loading}
           activeOpacity={0.8}
         >
           {loading ? (

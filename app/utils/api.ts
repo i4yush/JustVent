@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:3001'; // Change to your LAN IP for physical device
+const API_BASE = 'https://justvent-production.up.railway.app';
 
 export interface ChatResponse {
   reply: string;

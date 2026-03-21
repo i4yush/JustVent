@@ -169,7 +169,7 @@ export default function ChatScreen({
 
   const handleSend = async () => {
     const text = inputText.trim();
-    if (!text) return;
+    if (!text || isTyping) return;
 
     pulseSendButton();
 
@@ -438,10 +438,19 @@ export default function ChatScreen({
                 placeholderTextColor={theme.textMuted}
                 multiline
                 maxLength={1000}
-                onSubmitEditing={handleSend}
+                onSubmitEditing={Platform.OS === 'android' ? handleSend : undefined}
                 returnKeyType="send"
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
+                blurOnSubmit={false}
+                onKeyPress={(e: any) => {
+                  if (e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) {
+                    e.preventDefault();
+                    if (Platform.OS !== 'android') {
+                      handleSend();
+                    }
+                  }
+                }}
               />
             </Animated.View>
             <Animated.View style={[{ transform: [{ scale: sendPulse }] }]}>
@@ -550,7 +559,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 80,
-    transform: [{ scaleY: -1 }] 
   },
   emptyOrb: {
     width: 120,

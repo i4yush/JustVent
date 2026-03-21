@@ -20,7 +20,7 @@ const KEYWORD_MAP = {
     'angry', 'mad', 'furious', 'annoyed', 'frustrated', 'irritated',
     'rage', 'hate', 'livid', 'outraged', 'pissed', 'infuriated',
     'resentful', 'bitter', 'hostile', 'aggressive', 'fuming',
-    'enraged', 'seething', 'fed up', 'sick of', 'disgusted',
+    'enraged', 'seething', 'fed up', 'sick of',
     // Hinglish / Hindi-romanized
     'gussa', 'pagal', 'bakwaas', 'chidchida', 'naraaz', 'irritate', 'tang aa gaya'
   ],
@@ -40,11 +40,34 @@ const KEYWORD_MAP = {
     'blown away', 'jaw dropped', 'mind blown', 'startled',
     // Hinglish / Hindi-romanized
     'arre', 'kya baat', 'yaar sach mein', 'nahi yaar', 'shocked', 'kya hua'
+  ],
+  disgust: [
+    'disgusted', 'gross', 'revolting', 'sick', 'nauseating', 'yuck',
+    'eww', 'repulsed', 'nasty', 'vile', 'repugnant', 'abhorrent',
+    'loathsome', 'sickening', 'cringe', 'icky', 'foul', 'horrid',
+    // Hinglish / Hindi-romanized
+    'ghin', 'bakwaas', 'ganda', 'ulti aa rahi', 'bekar', 'ghatiya', 'thoo'
   ]
 };
 
 /**
- * Detects emotion from text using keyword matching.
+ * Checks if a keyword exists in text using word-boundary matching.
+ * @param {string} text - The lowercased text to search in
+ * @param {string} keyword - The keyword to look for
+ * @returns {boolean}
+ */
+function matchesKeyword(text, keyword) {
+  // Multi-word keywords (phrases) use simple includes since boundary
+  // matching on phrases can be unreliable
+  if (keyword.includes(' ')) {
+    return text.includes(keyword);
+  }
+  const regex = new RegExp(`\\b${keyword}\\b`);
+  return regex.test(text);
+}
+
+/**
+ * Detects emotion from text using keyword matching with word boundaries.
  * @param {string} text - The user's message
  * @returns {{ emotion: string, confidence: string }}
  */
@@ -57,7 +80,7 @@ function detectEmotion(text) {
   for (const [emotion, keywords] of Object.entries(KEYWORD_MAP)) {
     let count = 0;
     for (const keyword of keywords) {
-      if (lowerText.includes(keyword)) {
+      if (matchesKeyword(lowerText, keyword)) {
         count++;
       }
     }
