@@ -6,6 +6,7 @@ const { getPage } = require('../pageindex');
 const { updateMood, getMoodContext } = require('../mood/engine');
 const { getSession, addTurn, getLastNTurns, clearSession } = require('../memory/session');
 const { chat } = require('../llm/groq');
+const { getUserProfile, updateUserProfile, buildProfileContext } = require('../profile/userProfile');
 
 // Valid language values
 const VALID_LANGUAGES = ['english', 'hinglish'];
@@ -121,8 +122,12 @@ router.post('/chat', async (req, res) => {
     // 6. Get last N turns for context
     const lastNTurns = getLastNTurns(userId, sessionId, 10);
 
-    // 7. Build system prompt
-    const systemPrompt = buildSystemPrompt(emotion, moodContext, page, language);
+    // 7. Load user profile (non-blocking, falls back to null gracefully)
+    const userProfile = await getUserProfile(userId);
+    const profileContext = buildProfileContext(userProfile);
+
+    // 8. Build system prompt
+    const systemPrompt = buildSystemPrompt(emotion, moodContext, page, language, profileContext);
 
     // 8. Build messages array for Groq
     const chatMessages = [];
@@ -150,6 +155,9 @@ router.post('/chat', async (req, res) => {
     const timestamp = new Date().toISOString();
     addTurn(userId, sessionId, { role: 'user', content: message, emotion, timestamp });
     addTurn(userId, sessionId, { role: 'assistant', content: assistantReply, emotion, timestamp });
+
+    // 12. Fire-and-forget: update user profile (non-blocking)
+    updateUserProfile(userId, { emotion, language });
 
     // 12. Occasionally include a preMessage (20% chance)
     let preMessage;
@@ -207,13 +215,13 @@ router.delete('/chat/session', (req, res) => {
 /**
  * Builds the system prompt with emotion context, page rules, and mood info.
  */
-function buildSystemPrompt(detectedEmotion, moodContext, page, language = 'english') {
+function buildSystemPrompt(detectedEmotion, moodContext, page, language = 'english', profileContext = null) {
   let prompt = `You are JustVent — a warm, emotionally intelligent companion. You are NOT a therapist, but a deeply caring friend who listens and responds with genuine human feeling.
 
 CURRENT EMOTIONAL CONTEXT:
 - Detected emotion: ${detectedEmotion}
 - Mood context: ${moodContext}
-
+${profileContext ? `\n${profileContext}\n` : ''}
 YOUR COMMUNICATION STYLE:
 - Style: ${page.style}
 - Tone: ${page.tone}
