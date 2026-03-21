@@ -137,6 +137,11 @@ router.post('/chat', async (req, res) => {
 
     // Add current user message
     chatMessages.push({ role: 'user', content: message });
+    
+    console.log("----- DIAGNOSTICS -----");
+    console.log("systemPrompt:", systemPrompt);
+    console.log("chatMessages:", JSON.stringify(chatMessages, null, 2));
+    console.log("-----------------------");
 
     // 9. Call Groq
     const rawReply = await chat(systemPrompt, chatMessages);
