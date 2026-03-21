@@ -21,6 +21,8 @@ async function chat(systemPrompt, messages) {
       ...messages,
     ];
 
+    console.log("GROQ PAYLOAD FULL MESSAGES:", JSON.stringify(fullMessages));
+
     const completion = await groq.chat.completions.create({
       model,
       messages: fullMessages,
